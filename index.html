@@ -7,28 +7,51 @@
 <title>REVERSI ARENA</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#10151e;color:#fff;font-family:Arial,sans-serif;text-align:center;padding:24px 12px}
+body{
+ margin:0;background:#10151e;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+ padding:25px 12px
+}
 main{max-width:520px;margin:auto}
-h1{letter-spacing:3px;font-size:32px;margin:8px}
+h1{font-size:32px;letter-spacing:3px;margin:5px}
 .sub{color:#91a0b5;font-size:12px;letter-spacing:3px}
-.panel{background:#1c2532;border:1px solid #303c4e;border-radius:14px;padding:14px;margin:18px 0}
-select,button{font:inherit;border-radius:9px;padding:11px 16px}
+.panel{
+ background:#1c2532;border:1px solid #303c4e;
+ border-radius:14px;padding:15px;margin:16px 0
+}
+select,button{
+ padding:12px 16px;border-radius:9px;font-size:15px
+}
 select{background:#111a27;color:white;border:1px solid #526078}
 button{background:#3a83ed;color:white;border:0;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.5}
-.scores{display:flex;justify-content:space-around;font-size:17px}
+button:disabled{cursor:default}
+.scores{display:flex;justify-content:space-around}
 .score{font-size:34px;font-weight:bold;margin-top:5px}
-.board{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:#0b5635;border:5px solid #0b5635;border-radius:8px;padding:3px}
-.cell{aspect-ratio:1;background:#198653;display:grid;place-items:center;cursor:pointer;border-radius:2px}
-.cell:disabled{cursor:default}
-.disk{width:78%;height:78%;border-radius:50%;box-shadow:inset 0 -3px 5px #0005}
+.board{
+ display:grid;grid-template-columns:repeat(8,1fr);
+ gap:3px;background:#07552f;border:5px solid #07552f;
+ border-radius:9px;padding:3px
+}
+.cell{
+ aspect-ratio:1;background:#198653;
+ display:grid;place-items:center;
+ border:0;border-radius:2px;padding:0;min-width:0
+}
+.cell.playable{cursor:pointer}
+.cell.playable:active{background:#36a86d}
+.disk{
+ width:82%;height:82%;border-radius:50%;
+ box-shadow:inset 0 -3px 5px #0005;
+ pointer-events:none
+}
 .black{background:#11151c;border:1px solid #58606a}
 .white{background:#f7f7f7;border:1px solid #ccc}
-.hint{width:23%;height:23%;border-radius:50%;background:#a5e7bd}
-#message{min-height:26px;color:#c5d2e4;margin:15px 0}
-.actions{display:flex;gap:10px;justify-content:center}
-.actions button{flex:1}
-.note{font-size:12px;color:#8290a4;line-height:1.7;margin-top:18px}
+.hint{
+ width:23%;height:23%;border-radius:50%;
+ background:#a5e7bd;pointer-events:none
+}
+#message{min-height:28px;color:#d5dfec;margin:16px 0}
+.note{font-size:12px;color:#8290a4;line-height:1.8;margin-top:18px}
 </style>
 </head>
 <body>
@@ -37,272 +60,463 @@ button:disabled{opacity:.5}
 <div class="sub">THINK · STRATEGY · WIN</div>
 
 <div class="panel">
-  <label for="level">CPU LEVEL　</label>
-  <select id="level">
-    <option value="1">初級</option>
-    <option value="2">中級</option>
-    <option value="3" selected>上級</option>
-  </select>
+ CPU LEVEL　
+ <select id="level">
+  <option value="1">初級</option>
+  <option value="2">中級</option>
+  <option value="3" selected>上級</option>
+ </select>
 </div>
 
 <div class="panel scores">
-  <div>⚫ あなた<div class="score" id="blackScore">2</div></div>
-  <div>⚪ CPU<div class="score" id="whiteScore">2</div></div>
+ <div>⚫ あなた<div class="score" id="blackScore">2</div></div>
+ <div>⚪ CPU<div class="score" id="whiteScore">2</div></div>
 </div>
 
 <div id="board" class="board"></div>
 <div id="message">あなたの番です。黒石を置いてください。</div>
+<button id="restart">新しい対局</button>
 
-<div class="actions">
-  <button onclick="newGame()">新しい対局</button>
-</div>
 <div class="note">
 黒：あなた ／ 白：CPU<br>
-上級CPUは反復深化・αβ枝刈り・置換表を使って探索します。<br>
-終盤10マス以下では可能な限り全読みを行います。
+緑色の点が石を置ける場所です。<br>
+上級CPUは先読み探索とαβ枝刈りを使用します。
 </div>
 </main>
 
 <script>
-const N=8;
-const WEIGHTS=[
-120,-25,20,5,5,20,-25,120,
--25,-45,-5,-5,-5,-5,-45,-25,
-20,-5,15,3,3,15,-5,20,
-5,-5,3,3,3,3,-5,5,
-5,-5,3,3,3,3,-5,5,
-20,-5,15,3,3,15,-5,20,
--25,-45,-5,-5,-5,-5,-45,-25,
-120,-25,20,5,5,20,-25,120
-];
-const DIRS=[-9,-8,-7,-1,1,7,8,9];
-const corners=[0,7,56,63];
-const table=new Map();
-let board=[],turn=1,ended=false,thinking=false;
-let nodes=0,deadline=0;
+"use strict";
 
-function initial(){
- let b=Array(64).fill(0);
+const DIRECTIONS=[
+ [-1,-1],[-1,0],[-1,1],
+ [0,-1],[0,1],
+ [1,-1],[1,0],[1,1]
+];
+
+const WEIGHTS=[
+ 120,-25,20,5,5,20,-25,120,
+ -25,-45,-5,-5,-5,-5,-45,-25,
+ 20,-5,15,3,3,15,-5,20,
+ 5,-5,3,3,3,3,-5,5,
+ 5,-5,3,3,3,3,-5,5,
+ 20,-5,15,3,3,15,-5,20,
+ -25,-45,-5,-5,-5,-5,-45,-25,
+ 120,-25,20,5,5,20,-25,120
+];
+
+const CORNERS=[0,7,56,63];
+
+let board=[];
+let ended=false;
+let thinking=false;
+let table=new Map();
+let nodes=0;
+let deadline=0;
+let searchAborted=false;
+
+function newBoard(){
+ const b=Array(64).fill(0);
  b[27]=2;b[28]=1;b[35]=1;b[36]=2;
  return b;
 }
-function inside(r,c){return r>=0&&r<8&&c>=0&&c<8}
 
-function legal(b,p){
- let result=[];
+function inside(r,c){
+ return r>=0&&r<8&&c>=0&&c<8;
+}
+
+/* 合法手と反転対象を正確に調べる */
+function getMoves(b,p){
+ const result=[];
+
  for(let i=0;i<64;i++){
-  if(b[i])continue;
-  let r=i>>3,c=i&7,flips=[];
-  for(let d of DIRS){
-   let rr=r,cc=c,line=[];
-   while(true){
-    rr+=Math.sign(d===-9||d===-8||d===-7||d===-1?-1:d===9||d===8||d===7||d===1?1:0);
-    cc+=Math.sign(d===-9||d===-1||d===7?-1:d===-7||d===1||d===9?1:0);
-    if(!inside(rr,cc))break;
-    let j=rr*8+cc;
-    if(b[j]===3-p){line.push(j);continue}
-    if(b[j]===p&&line.length)flips.push(...line);
+  if(b[i]!==0)continue;
+
+  const r=Math.floor(i/8);
+  const c=i%8;
+  const flips=[];
+
+  for(const [dr,dc] of DIRECTIONS){
+   let y=r+dr;
+   let x=c+dc;
+   const line=[];
+
+   while(inside(y,x)&&b[y*8+x]===3-p){
+    line.push(y*8+x);
+    y+=dr;
+    x+=dc;
+   }
+
+   if(
+    line.length>0&&
+    inside(y,x)&&
+    b[y*8+x]===p
+   ){
+    flips.push(...line);
+   }
+  }
+
+  if(flips.length>0){
+   result.push({i,flips});
+  }
+ }
+
+ return result;
+}
+
+/* 石を置いて相手の石を反転 */
+function makeMove(b,move,p){
+ const next=b.slice();
+ next[move.i]=p;
+ for(const i of move.flips){
+  next[i]=p;
+ }
+ return next;
+}
+
+function count(b,p){
+ return b.filter(x=>x===p).length;
+}
+
+function isFinished(b){
+ return getMoves(b,1).length===0&&
+        getMoves(b,2).length===0;
+}
+
+function evaluate(b,p){
+ const opponent=3-p;
+ let score=0;
+ let empty=0;
+
+ for(let i=0;i<64;i++){
+  if(b[i]===0){
+   empty++;
+  }else{
+   score+=(b[i]===p?1:-1)*WEIGHTS[i];
+  }
+ }
+
+ const myMoves=getMoves(b,p).length;
+ const oppMoves=getMoves(b,opponent).length;
+
+ score+=12*(myMoves-oppMoves);
+
+ let myFrontier=0;
+ let oppFrontier=0;
+
+ for(let i=0;i<64;i++){
+  if(!b[i])continue;
+
+  const r=i>>3,c=i%8;
+  let frontier=false;
+
+  for(const [dr,dc] of DIRECTIONS){
+   const y=r+dr,x=c+dc;
+   if(inside(y,x)&&b[y*8+x]===0){
+    frontier=true;
     break;
    }
   }
-  if(flips.length)result.push({i,flips});
- }
- return result;
-}
-function play(b,m,p){
- let n=b.slice();n[m.i]=p;
- for(let i of m.flips)n[i]=p;
- return n;
-}
-function terminal(b){
- return !legal(b,1).length&&!legal(b,2).length;
-}
-function evaluate(b){
- let score=0,empty=0,black=0,white=0;
- for(let i=0;i<64;i++){
-  if(!b[i])empty++;
-  else if(b[i]===1)black++;
-  else white++;
-  if(b[i])score+=(b[i]===2?1:-1)*WEIGHTS[i];
- }
- let mob2=legal(b,2).length;
- let mob1=legal(b,1).length;
- score+=12*(mob2-mob1);
 
- let frontier2=0,frontier1=0;
- for(let i=0;i<64;i++){
-  if(!b[i])continue;
-  let r=i>>3,c=i&7,frontier=false;
-  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
-   if(!dr&&!dc)continue;
-   let rr=r+dr,cc=c+dc;
-   if(inside(rr,cc)&&!b[rr*8+cc])frontier=true;
+  if(frontier){
+   if(b[i]===p)myFrontier++;
+   else oppFrontier++;
   }
-  if(frontier){if(b[i]===2)frontier2++;else frontier1++}
  }
- score+=5*(frontier1-frontier2);
 
- for(let c of corners){
-  if(b[c]===2)score+=35;
-  if(b[c]===1)score-=35;
-  if(!b[c]){
-   let near=c===0?[1,8,9]:c===7?[6,14,15]:c===56?[48,49,57]:[54,55,62];
-   for(let i of near){
-    if(b[i]===2)score-=12;
-    if(b[i]===1)score+=12;
+ score+=5*(oppFrontier-myFrontier);
+
+ for(const corner of CORNERS){
+  if(b[corner]===p)score+=35;
+  if(b[corner]===opponent)score-=35;
+
+  if(b[corner]===0){
+   const nearby={
+    0:[1,8,9],
+    7:[6,14,15],
+    56:[48,49,57],
+    63:[54,55,62]
+   }[corner];
+
+   for(const i of nearby){
+    if(b[i]===p)score-=12;
+    if(b[i]===opponent)score+=12;
    }
   }
  }
- if(empty<18)score+=(white-black)*(empty<10?20:4);
- if(!empty)return (white-black)*10000;
+
+ if(empty<18){
+  score+=(count(b,p)-count(b,opponent))*
+         (empty<10?20:4);
+ }
+
  return score;
 }
 
-function hash(b,p){return b.join("")+p}
-
-function ordered(b,ms,p){
- return ms.map(m=>{
-  let value=WEIGHTS[m.i]*10+m.flips.length;
-  if(corners.includes(m.i))value+=10000;
-  return {m,value};
- }).sort((a,b)=>p===2?b.value-a.value:a.value-b.value).map(x=>x.m);
+function orderMoves(b,moves){
+ return moves.slice().sort((a,z)=>{
+  const va=WEIGHTS[a.i]*10+a.flips.length;
+  const vz=WEIGHTS[z.i]*10+z.flips.length;
+  const ca=CORNERS.includes(a.i);
+  const cz=CORNERS.includes(z.i);
+  if(ca!==cz)return cz?1:-1;
+  return vz-va;
+ });
 }
 
+function hash(b,p){
+ return b.join("")+":"+p;
+}
+
+/* αβ枝刈り付き探索 */
 function search(b,depth,alpha,beta,p,passed=false){
  nodes++;
- if((nodes&2047)===0&&performance.now()>deadline)throw Error("timeout");
- let ms=legal(b,p);
- if(!ms.length){
-  if(passed)return (b.filter(x=>x===2).length-b.filter(x=>x===1).length)*10000;
-  return search(b,depth-1,alpha,beta,3-p,true);
+
+ if((nodes&2047)===0&&performance.now()>deadline){
+  searchAborted=true;
+  throw new Error("時間制限");
  }
- if(depth<=0)return evaluate(b);
- let key=hash(b,p),cached=table.get(key),originalAlpha=alpha;
+
+ const moves=getMoves(b,p);
+
+ if(moves.length===0){
+  if(passed){
+   return (count(b,p)-count(b,3-p))*10000;
+  }
+  return -search(b,depth-1,-beta,-alpha,3-p,true);
+ }
+
+ if(depth<=0){
+  return evaluate(b,p);
+ }
+
+ const key=hash(b,p);
+ const cached=table.get(key);
+ const originalAlpha=alpha;
+ const originalBeta=beta;
+
  if(cached&&cached.depth>=depth){
   if(cached.flag===0)return cached.score;
   if(cached.flag===1)alpha=Math.max(alpha,cached.score);
   if(cached.flag===2)beta=Math.min(beta,cached.score);
   if(alpha>=beta)return cached.score;
  }
- ms=ordered(b,ms,p);
- let best=p===2?-Infinity:Infinity;
- for(let m of ms){
-  let score=search(play(b,m,p),depth-1,alpha,beta,3-p,false);
-  if(p===2){best=Math.max(best,score);alpha=Math.max(alpha,best)}
-  else{best=Math.min(best,score);beta=Math.min(beta,best)}
+
+ let best=-Infinity;
+
+ for(const m of orderMoves(b,moves)){
+  const next=makeMove(b,m,p);
+  const score=-search(
+   next,depth-1,-beta,-alpha,3-p,false
+  );
+
+  if(score>best)best=score;
+  alpha=Math.max(alpha,best);
+
   if(alpha>=beta)break;
  }
- let flag=best<=originalAlpha?2:best>=beta?1:0;
+
+ let flag=0;
+ if(best<=originalAlpha)flag=2;
+ else if(best>=originalBeta)flag=1;
+
  table.set(key,{depth,score:best,flag});
- if(table.size>150000)table.clear();
+
+ if(table.size>100000)table.clear();
+
  return best;
 }
 
+/* CPUの難易度別の思考 */
 function chooseMove(b,level){
- let ms=legal(b,2);
- if(!ms.length)return null;
- if(level===1)return ms[Math.floor(Math.random()*ms.length)];
+ const moves=getMoves(b,2);
+ if(!moves.length)return null;
+
+ if(level===1){
+  return moves[Math.floor(Math.random()*moves.length)];
+ }
+
  if(level===2){
-  let best=null,score=-Infinity;
-  for(let m of ms){
-   let n=play(b,m,2);
-   let s=evaluate(n);
-   if(s>score){score=s;best=m}
+  let best=null;
+  let bestScore=-Infinity;
+
+  for(const m of moves){
+   const score=evaluate(makeMove(b,m,2));
+   if(score>bestScore){
+    bestScore=score;
+    best=m;
+   }
   }
   return best;
  }
- table.clear();nodes=0;
- let empty=b.filter(x=>!x).length;
- let maxDepth=empty<=10?empty:9;
- let best=ordered(b,ms,2)[0];
- deadline=performance.now()+2500;
+
+ table.clear();
+ nodes=0;
+ searchAborted=false;
+
+ const empty=b.filter(x=>x===0).length;
+ const maxDepth=empty<=8?empty:10;
+ let best=orderMoves(b,moves)[0];
+
+ deadline=performance.now()+3000;
+
  for(let depth=1;depth<=maxDepth;depth++){
+  let current=null;
+  let currentScore=-Infinity;
+
   try{
-   let local=null,score=-Infinity;
-   let alpha=-Infinity,beta=Infinity;
-   for(let m of ordered(b,ms,2)){
-    let s=search(play(b,m,2),depth-1,alpha,beta,1);
-    if(s>score){score=s;local=m}
-    alpha=Math.max(alpha,score);
+   for(const m of orderMoves(b,moves)){
+    const score=-search(
+     makeMove(b,m,2),
+     depth-1,
+     -Infinity,
+     -currentScore,
+     1
+    );
+
+    if(score>currentScore){
+     currentScore=score;
+     current=m;
+    }
    }
-   if(local)best=local;
-  }catch(e){break}
+   if(current)best=current;
+  }catch(error){
+   break;
+  }
  }
+
  return best;
 }
 
-function count(){
- document.getElementById("blackScore").textContent=board.filter(x=>x===1).length;
- document.getElementById("whiteScore").textContent=board.filter(x=>x===2).length;
+function setMessage(text){
+ document.getElementById("message").textContent=text;
 }
+
 function render(){
- let root=document.getElementById("board");
+ const root=document.getElementById("board");
  root.innerHTML="";
- let possible=turn===1&&!ended?legal(board,1):[];
+
+ const possible=ended||thinking?[]:getMoves(board,1);
+ const legalSet=new Set(possible.map(m=>m.i));
+
  for(let i=0;i<64;i++){
-  let cell=document.createElement("button");
+  const cell=document.createElement("button");
   cell.className="cell";
-  cell.disabled=ended||thinking||turn!==1||!possible.some(m=>m.i===i);
-  if(board[i]){
-   let disk=document.createElement("div");
+
+  if(legalSet.has(i)){
+   cell.classList.add("playable");
+   cell.addEventListener("click",()=>humanMove(i));
+  }else{
+   cell.disabled=true;
+  }
+
+  if(board[i]!==0){
+   const disk=document.createElement("div");
    disk.className="disk "+(board[i]===1?"black":"white");
    cell.appendChild(disk);
-  }else if(possible.some(m=>m.i===i)){
-   let hint=document.createElement("div");
+  }else if(legalSet.has(i)){
+   const hint=document.createElement("div");
    hint.className="hint";
    cell.appendChild(hint);
   }
-  cell.onclick=()=>humanMove(i);
+
   root.appendChild(cell);
  }
- count();
+
+ document.getElementById("blackScore").textContent=count(board,1);
+ document.getElementById("whiteScore").textContent=count(board,2);
 }
-function message(s){document.getElementById("message").textContent=s}
+
 function finish(){
  ended=true;
- let a=board.filter(x=>x===1).length;
- let b=board.filter(x=>x===2).length;
- message(a>b?"🎉 あなたの勝ち！":b>a?"CPUの勝ち！":"引き分け！");
+ thinking=false;
+
+ const black=count(board,1);
+ const white=count(board,2);
+
+ if(black>white)setMessage("🎉 あなたの勝ち！");
+ else if(white>black)setMessage("CPUの勝ち！");
+ else setMessage("引き分け！");
+
  render();
 }
+
 function humanMove(i){
- if(ended||thinking||turn!==1)return;
- let m=legal(board,1).find(x=>x.i===i);
- if(!m)return;
- board=play(board,m,1);
- if(terminal(board)){finish();return}
- if(!legal(board,2).length){
-  message("CPUはパス。あなたの番です。");
-  render();return;
+ if(ended||thinking)return;
+
+ const move=getMoves(board,1).find(m=>m.i===i);
+ if(!move)return;
+
+ board=makeMove(board,move,1);
+
+ if(isFinished(board)){
+  finish();
+  return;
  }
- turn=2;thinking=true;
- message("CPUが思考中…");
+
+ if(getMoves(board,2).length===0){
+  setMessage("CPUはパス。あなたの番です。");
+  render();
+  return;
+ }
+
+ thinking=true;
+ setMessage("CPUが考えています…");
  render();
- setTimeout(cpuTurn,40);
+
+ setTimeout(cpuTurn,50);
 }
+
 function cpuTurn(){
- let level=Number(document.getElementById("level").value);
- let m=chooseMove(board,level);
- if(m)board=play(board,m,2);
- if(terminal(board)){thinking=false;finish();return}
- if(!legal(board,1).length){
-  if(!legal(board,2).length){thinking=false;finish();return}
-  let again=chooseMove(board,level);
-  if(again)board=play(board,again,2);
-  if(terminal(board)){thinking=false;finish();return}
+ const level=Number(document.getElementById("level").value);
+
+ /* CPUが連続して打つ場合にも対応 */
+ for(let n=0;n<2;n++){
+  const moves=getMoves(board,2);
+
+  if(moves.length===0)break;
+
+  const move=chooseMove(board,level);
+  if(!move)break;
+
+  board=makeMove(board,move,2);
+
+  if(isFinished(board)){
+   finish();
+   return;
+  }
+
+  if(getMoves(board,1).length>0){
+   thinking=false;
+   setMessage("あなたの番です。黒石を置いてください。");
+   render();
+   return;
+  }
+
+  setMessage("あなたはパス。CPUが続けて考えています…");
  }
- turn=1;thinking=false;
- message("あなたの番です。黒石を置いてください。");
+
+ if(isFinished(board)){
+  finish();
+  return;
+ }
+
+ thinking=false;
+ setMessage("あなたの番です。");
  render();
 }
+
 function newGame(){
- board=initial();turn=1;ended=false;thinking=false;
+ board=newBoard();
+ ended=false;
+ thinking=false;
  table.clear();
- message("あなたの番です。黒石を置いてください。");
+ setMessage("あなたの番です。黒石を置いてください。");
  render();
 }
+
+document.getElementById("restart").addEventListener("click",newGame);
+
 newGame();
 </script>
 </body>
 </html>
-
